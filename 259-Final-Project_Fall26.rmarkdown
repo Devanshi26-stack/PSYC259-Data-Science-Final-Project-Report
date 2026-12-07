@@ -1,0 +1,264 @@
+---
+title: "PSYC259 Data Science Final Project Report"
+author: Upadhyaya, Devanshi
+format: html
+---
+
+## Final Project- 259
+
+### Workflow
+
+My workflow involves collecting publicity available data set and then organizing them into a usable and manageable data sets. Since all these archival data is in varied formats - I also spend time bringing all the files into the same format z scoring them. For this project, however, I have organized around fake data.
+
+This will section will first cover efficiency. The following code chunks will first create "fake data" resembling the actual data sets that I use.
+
+```{r}
+
+#this creates fake data first 
+library(here)
+main_path <- here()
+library(writexl)
+set.seed(259)
+countries <- c("Argentina", "Brazil", "Canada", "Egypt", "Germany", "India", "Japan", "Mexico", "Sweden", "United States") 
+
+fake_items <- list("Political Leadership" = list(men_are_better_political_leaders = round(runif(10, min = 1, max = 4), 2), men_make_better_executives = round(runif(10, min = 1, max = 4), 2)), "Working Women" = list (preschool_child_suffers = round(runif(10, min = 1, max = 4), 2),gender_equality_jobs    = round(runif(10, min = 1, max = 5), 2), problem_wife_earns_more = c(round(runif(8, min = 1, max = 5), 2), NA, NA)))
+
+View(fake_items)
+
+dir.create(file.path(main_path, "fake_data"), showWarnings = FALSE)
+
+for (item_name in names(fake_items)) {
+  item_file <- data.frame(
+    Country       = countries,
+    `FINAL SCORE` = fake_items[[item_name]],
+    check.names   = FALSE
+  )
+  write_xlsx(item_file, file.path(main_path, "fake_data", paste0(item_name, ".xlsx")))
+}
+```
+
+### Efficiency 1a
+
+```{r}
+
+source(file.path(main_path, "R", "functions.R"))
+
+## Change 1: Reading item files with map2() (automation)
+
+#WHY: Each survey question is saved in its own Excel file. In my old script, I read each file with its own line of code, then joined the files one at a time, and I repeated this whole pattern for every index. Adding a question meant copying a line and changing the names by hand, which is slow and was easy to get wrong.
+
+#showing the BEFORE (using the fake data)
+
+library(here)
+library(dplyr)
+library(purrr)
+library(readxl)
+
+
+main_path <- here()
+fake_data_folder <- file.path(main_path, "fake_data")
+
+list.files(fake_data_folder, recursive = TRUE)
+
+file.remove(file.path(fake_data_folder, c("Political Leadership.xlsx", "Working Women.xlsx")))
+
+fake_items <- list(
+  men_are_better_political_leaders = round(runif(10, min = 1, max = 4), 2),
+  men_make_better_executives       = round(runif(10, min = 1, max = 4), 2),
+  preschool_child_suffers          = round(runif(10, min = 1, max = 4), 2),
+  gender_equality_jobs             = round(runif(10, min = 1, max = 5), 2),
+  problem_wife_earns_more          = c(round(runif(8, min = 1, max = 5), 2), NA, NA)
+)
+
+list.files(fake_data_folder)
+
+preschool_child_suffers <- read_excel(file.path(fake_data_folder, "preschool_child_suffers.xlsx"))
+names(preschool_child_suffers)[2] <- "preschool_child_suffers"
+
+gender_equality_jobs <- read_excel(file.path(fake_data_folder, "gender_equality_jobs.xlsx"))
+names(gender_equality_jobs)[2] <- "gender_equality_jobs"
+
+problem_wife_earns_more <- read_excel(file.path(fake_data_folder, "problem_wife_earns_more.xlsx"))
+names(problem_wife_earns_more)[2] <- "problem_wife_earns_more"
+
+working_women_before <- preschool_child_suffers %>%
+  full_join(gender_equality_jobs, by = "Country") %>%
+  full_join(problem_wife_earns_more, by = "Country")
+
+
+#so earlier I used to read each file that I have individually, then at join them on at a time
+#And i repeated this pattern for each index or each data set that I included
+#This also meant copying and pasting codes by hands which gave more space to errors. 
+
+#showing the AFTER (using the fake data)
+
+#to solve this repeatition problem, I write one fucntion now reads the file and used the map() function to run on every dataset 
+
+# I read one question's file and name its score column after the question.
+read_item <- function(item_name) {
+  item <- read_excel(file.path(fake_data_folder, paste0(item_name, ".xlsx")))
+  names(item)[2] <- item_name
+  item
+}
+
+working_women_questions <- c(
+  "preschool_child_suffers",
+  "gender_equality_jobs",
+  "problem_wife_earns_more"
+)
+
+working_women_after <- working_women_questions %>%
+  map(read_item) %>%
+  reduce(full_join, by = "Country")
+
+identical(working_women_before, working_women_after)
+#its giving me the same results
+#so i can now continue doing this for all the otbher datastets or indexes as I include them.
+```
+
+### Efficiency 1b
+
+```{r}
+# This next problem occurs because my datasets are all in different formats,
+# so I have to bring them into the same format. For each index, I turn each
+# question into a z-score, flip the questions that point the other way, and
+# average them. In my old scripts, I wrote these steps out separately for
+# every index, slightly differently each time. Sometimes I even copied and
+# pasted them, which led to errors.
+
+# BEFORE
+
+# Earlier, I z-scored each question in its own line and flipped
+# gender_equality_jobs by hand, because higher means MORE equality.
+working_women_before_scores <- working_women_after %>%
+  mutate(
+    preschool_child_suffers_z  =  as.numeric(scale(preschool_child_suffers)),
+    gender_equality_jobs_z_rev = -as.numeric(scale(gender_equality_jobs)),
+    problem_wife_earns_more_z  =  as.numeric(scale(problem_wife_earns_more))
+  )
+
+working_women_z_vars <- c(
+  "preschool_child_suffers_z",
+  "gender_equality_jobs_z_rev",
+  "problem_wife_earns_more_z"
+)
+
+# Then I counted the questions each country answered, and averaged only
+# for countries with at least 2 of the 3.
+working_women_before_scores <- working_women_before_scores %>%
+  mutate(
+    n_items_available = rowSums(!is.na(across(all_of(working_women_z_vars)))),
+    Working_Women = ifelse(
+      n_items_available >= 2,
+      rowMeans(across(all_of(working_women_z_vars)), na.rm = TRUE),
+      NA
+    )
+  )
+
+# Then I rewrote all of this for every other index or dataset.
+
+# AFTER
+
+# I z-score every question, flip the reversed ones, and average them,
+# but only for countries that answered at least min_items questions.
+build_index <- function(item_data, items, reverse_items = character(0), min_items) {
+  z_scores <- scale(item_data[items])
+  z_scores[, reverse_items] <- -z_scores[, reverse_items]
+  n_items_available <- rowSums(!is.na(z_scores))
+  index_score <- rowMeans(z_scores, na.rm = TRUE)
+  index_score[n_items_available < min_items] <- NA
+  index_score
+}
+
+# Now I write the steps once, and each index is one call.
+working_women_after$Working_Women <- build_index(
+  working_women_after,
+  items         = working_women_questions,
+  reverse_items = "gender_equality_jobs",
+  min_items     = 2
+)
+
+# The same function works for Political Leadership, which has no reversed questions.
+political_leadership_questions <- c(
+  "men_are_better_political_leaders",
+  "men_make_better_executives"
+)
+
+political_leadership_items <- political_leadership_questions %>%
+  map(read_item) %>%
+  reduce(full_join, by = "Country")
+
+political_leadership_items$Political_Leadership <- build_index(
+  political_leadership_items,
+  items     = political_leadership_questions,
+  min_items = 2
+)
+
+# Do the old code and the new function give the same scores? I expect TRUE.
+all.equal(working_women_before_scores$Working_Women, working_women_after$Working_Women)
+#and it worked! 
+```
+
+### Efficiency 1c
+
+```{r}
+#long code
+#the other problem with my past coding has been that they all been in long codes
+
+#BEFORE
+
+# My old script built all three indices in one long file. To find one step,
+# I had to scroll through everything else, and objects from one part could
+# leak into the next. I even defined the same reading function twice in that
+# file, with different arguments.
+
+# AFTER
+# I split the same code into three small files in the demo_scripts folder:
+# function. R had read_item(), and build idex() 
+# 01_political_leadership.R builds Political Leadership
+#and 02_working_women.R        builds Working Women
+# Each script loads functions.R at the top, so it can run on its own.
+
+source(file.path(main_path, "demo_scripts", "01_political_leadership.R"))
+source(file.path(main_path, "demo_scripts", "02_working_women.R"))
+
+# Do the split scripts give the same scores as before? I expect TRUE twice.
+all.equal(working_women_after$Working_Women, working_women_scores$Working_Women)
+all.equal(political_leadership_items$Political_Leadership, political_leadership_scores$Political_Leadership)
+
+```
+
+### Fidelity 1a
+
+```{r}
+#the next problem is with when I used to end up creating multiple codes that got copy pasted multiple times. 
+#i would create a code which had names of column names to include
+#however, usually I would end up removing or adding a column 
+#so instead of changing the original code, I would copy paste the first one and make changes to that
+#this would lead me to have 2 codes and both copies would stay in the
+# script. Here I recreate that with the fake data.
+#during this process - i would sometimes end up with the same data set labelled .x and .y 
+
+index_table <- political_leadership_scores %>%
+  select(Country, Political_Leadership) %>%
+  full_join(working_women_scores %>% select(Country, Working_Women), by = "Country")
+
+# The pasted copy: Working Women again, with only 2 questions
+working_women_pasted <- working_women_scores
+working_women_pasted$Working_Women <- build_index(
+  working_women_pasted,
+  items         = c("preschool_child_suffers", "gender_equality_jobs"),
+  reverse_items = "gender_equality_jobs",
+  min_items     = 2
+)
+
+# Second merge: the same column name meets a column that already exists
+index_table <- index_table %>%
+  full_join(working_women_pasted %>% select(Country, Working_Women), by = "Country")
+
+# R did not stop or warn me. It kept both and renamed them .x and .y:
+names(index_table)
+
+
+
+```
