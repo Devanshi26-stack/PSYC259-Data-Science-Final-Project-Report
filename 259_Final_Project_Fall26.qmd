@@ -2,15 +2,23 @@
 title: "PSYC259 Data Science Final Project Report"
 author: Upadhyaya, Devanshi
 format: html
+execute:
+  warning: false
+  message: false
+code-overflow: wrap
 ---
 
 ## Final Project- 259
 
-### Workflow
+### Background and Workflow
 
-My workflow involves collecting publicity available data set and then organizing them into a usable and manageable data sets. Since all these archival data is in varied formats - I also spend time bringing all the files into the same format z scoring them. For this project, however, I have organized around fake data.
+In 2015, the United Nations adopted 17 Sustainable Development Goals, which aim to end poverty, protect the planet, and ensure peace and prosperity for all by 2030 (United Nations, 2015). Some of these goals are No Poverty, Quality Education, and Decent Work and Economic Growth. However, across many of these goals, we see large gender gaps in which women are disadvantaged (UN Women & UN DESA, 2025). To understand this further, I am examining whether psychological attitudes about women, predict behavioral outcomes across several countries around the globe. This is also my second year project.
 
-This will section will first cover efficiency. The following code chunks will first create "fake data" resembling the actual data sets that I use.
+My workflow in general involves collecting publicity available data set and then organizing them into a usable and manageable data sets. Since all these archival data is in varied formats - I also spend time bringing all the files into the same format and z-scoring them. For this project, however, I have organized around fake data.
+
+For this research, I have been utilizing two kinds of variables. Some are behavioral outcomes, like data from the World Bank. Others are psychological, like answers from the World Values Survey. For this report, I made fake versions of five survey questions, which fall under two indices. The first is Political Leadership. It asks two things: whether men make better political leaders than women, and whether men make better business executives. A higher score means people agree more that men are better at leading. The second is Working Women. It asks three things: whether a young child suffers when the mother works, whether men and women should have equal rights to jobs, and whether it is a problem if a wife earns more than her husband. For most of these, a higher score means more bias. The jobs question works the other way: a higher score means more support for equality. I end up reverse reverse coding all of these, so that a higher score always means more bias. I also use one fake outcome from the World Bank: the share of seats in parliament held by women.
+
+The following project is divided between efficiency, fidelity and reproducibility . The code chunks will first create "fake data" resembling the actual data sets that I use.
 
 ```{r}
 
@@ -47,9 +55,9 @@ for (item_name in names(fake_items)) {
 
 ```{r}
 
-## Change 1: Reading item files with map2() (automation)
+#Change 1: Reading item files with map2() (automation)
 
-#WHY: Each survey question is saved in its own Excel file. In my old script, I read each file with its own line of code, then joined the files one at a time, and I repeated this whole pattern for every index. Adding a question meant copying a line and changing the names by hand, which is slow and was easy to get wrong.
+#Each survey question is saved in its own Excel file. In my old script, I used to read each file with its own line of code, then joined the files one at a time, and I repeated this whole pattern for every index. Adding a question meant copying a line and changing the names by hand, which was creating a lot of errors within the code
 
 #showing the BEFORE (using the fake data)
 
@@ -61,10 +69,7 @@ library(readxl)
 
 main_path <- here()
 fake_data_folder <- file.path(main_path, "fake_data")
-
-list.files(fake_data_folder, recursive = TRUE)
-
-file.remove(file.path(fake_data_folder, c("Political Leadership.xlsx", "Working Women.xlsx")))
+View(fake_items)
 
 fake_items <- list(
   men_are_better_political_leaders = round(runif(10, min = 1, max = 4), 2),
@@ -74,7 +79,6 @@ fake_items <- list(
   problem_wife_earns_more          = c(round(runif(8, min = 1, max = 5), 2), NA, NA)
 )
 
-list.files(fake_data_folder)
 
 preschool_child_suffers <- read_excel(file.path(fake_data_folder, "preschool_child_suffers.xlsx"))
 names(preschool_child_suffers)[2] <- "preschool_child_suffers"
@@ -90,13 +94,12 @@ working_women_before <- preschool_child_suffers %>%
   full_join(problem_wife_earns_more, by = "Country")
 
 
-#so earlier I used to read each file that I have individually, then at join them on at a time
-#And i repeated this pattern for each index or each data set that I included
+#And I repeated this pattern for each index or each data set that I included
 #This also meant copying and pasting codes by hands which gave more space to errors. 
 
 #showing the AFTER (using the fake data)
 
-#to solve this repeatition problem, I write one fucntion now reads the file and used the map() function to run on every dataset 
+#to solve this repetition problem, I write one function now reads the file and used the map() function to run on every dataset 
 
 # I read one question's file and name its score column after the question.
 read_item <- function(item_name) {
@@ -117,16 +120,15 @@ working_women_after <- working_women_questions %>%
 
 identical(working_women_before, working_women_after)
 #its giving me the same results
-#so i can now continue doing this for all the otbher datastets or indices as I include them.
+#so I can now continue doing this for all the other datasets or indices as I include them.
 ```
 
 ### Efficiency 1b
 
 ```{r}
-#this next problem occuirs when I have to turn each data set into the same format
-#since they are all in different formats. Hence for each of the index, turn each question into a z-score, flip the questions that point the other way, and average them. 
-#In my old scripts, I wrote these steps out separately for every index, slightly differently each time
-#Sometimes, I even copy pasted them which led to multiple errors
+#this next problem occurs when I have to turn each data set into the same format since they are all in different formats. For instance, some of these are on a likert scale of 1-5 while some are from 0-7. Hence for each of the index, turn each question into a z-score, flip the questions that point the other way,and average them. 
+#In my old scripts, I wrote these steps out separately for every index, and they were slightly differently each time
+#Sometimes, I also copy pasted them which led to multiple errors
 
 #this how BEFORE looked like
 
@@ -157,34 +159,57 @@ working_women_before_scores <- working_women_before_scores %>%
     )
   )
 
-#then i rewrote all of this for a different variable or dataset.
+#then I rewrote all of this for a different variable or dataset.
+
+#AFTER
+#so now instead of re doing the same steps for each idex differently, for my new script I have created the build_index, that z-scores every question, flip the reversed ones, and averages them, but only for countries that answered at least min_items questions.
+
+
+build_index <- function(item_data, items, reverse_items = character(0), min_items) {
+  z_scores <- scale(item_data[items])
+  z_scores[, reverse_items] <- -z_scores[, reverse_items]
+  n_items_available <- rowSums(!is.na(z_scores))
+  index_score <- rowMeans(z_scores, na.rm = TRUE)
+  index_score[n_items_available < min_items] <- NA
+  index_score
+}
+
+working_women_after$Working_Women <- build_index(
+  working_women_after,
+  items         = working_women_questions,
+  reverse_items = "gender_equality_jobs",
+  min_items     = 2
+)
+
+#testing
+all.equal(working_women_before_scores$Working_Women, working_women_after$Working_Women)
 ```
 
 ### Efficiency 1c
 
 ```{r}
 #long code
-#the other problem with my past coding has been that they all been in long codes
+#the other problem has been that all my code have been in long structure. 
 
 #BEFORE
 
-# My old script built all three indices in one long file. To find one step,
-# I had to scroll through everything else, and objects from one part could
-# leak into the next. I even defined the same reading function twice in that
-# file, with different arguments.
+#My old script built all three indices in one long file. To find one step,
+#I had to scroll through everything else, and objects from one part could merge into the next. I even defined the same reading function twice in that
+#file, with different arguments.
 
 # AFTER
-# I split the same code into three small files in the demo_scripts folder:
-#   functions.R has read_item() and build_index()
-#   01_political_leadership.R builds Political Leadership
-#   02_working_women.R builds Working Women
-# Each script loads functions.R at the top, so it can run on its own.
+#I split the same code into three small files in the demo_scripts folder:
+#functions.R has read_item() and build_index()
+# 01_political_leadership.R builds Political Leadership
+# 02_working_women.R builds Working Women
+#Each script loads functions.R at the top, so it can run on its own.
 
 source(file.path(main_path, "demo_scripts", "01_political_leadership.R"))
 source(file.path(main_path, "demo_scripts", "02_working_women.R"))
 
 # Do the split scripts give the same scores as before? I expect TRUE.
 all.equal(working_women_after$Working_Women, working_women_scores$Working_Women)
+#it worked!
 
 ```
 
@@ -192,12 +217,12 @@ all.equal(working_women_after$Working_Women, working_women_scores$Working_Women)
 
 ```{r}
 #the next problem is with when I used to end up creating multiple codes that got copy pasted multiple times. 
-#i would create a code which had names of column names to include
+#I would create a code which had names of column names to include
 #however, usually I would end up removing or adding a column 
 #so instead of changing the original code, I would copy paste the first one and make changes to that
 #this would lead me to have 2 codes and both copies would stay in the
 # script. Here I recreate that with the fake data.
-#during this process - i would sometimes end up with the same data set labelled .x and .y 
+#during this process - I would sometimes end up with the same data set labelled .x and .y 
 
 index_table <- political_leadership_scores %>%
   select(Country, Political_Leadership) %>%
@@ -226,7 +251,7 @@ sum(duplicated(index_table$Country))   # I expected 0
 
 #AFTER
 
-#so firstly i created this tabke that will not just warn me but also stop the code if the table has wrong number of rows
+#so firstly I created this tabke that will not just warn me but also stop the code if the table has wrong number of rows
 #or even if it has a missing ID, a repeated ID, or a column a merge renamed to .x or .y.
 
 
@@ -251,15 +276,15 @@ check_table <- function(data, id_column, expected_rows) {
 #more importantly, these datsets are usually in individual format and I work with country level data
 #so a big chunk of my task is to aggregate these individual level data into country level 
 #however, this introduced the problem of spelling names. several of these countries are spelt differently across the datasets.
-#for instance, United States, is also noted as USA in some data and America or Unoted States of Amercian in another. 
-#hence when i used to merge datasets based on country level it used to disindeitify US completely since they were written differently. And this was a problem with several countries. 
+#for instance, United States, is also noted as USA in some data and America or United States of Amercian in another. 
+#hence when I used to merge datasets based on country level it used to disindeitify US completely since they were written differently. And this was a problem with several countries. 
 
 
 library(countrycode)
 
-# Different datasets spell countries differently. To show this, I make one
-# more small fake dataset, spelled the way the World Bank spells countries,
+# Different datasets spell countries differently. To show this, I made one small fake dataset, spelled the way the World Bank spells countries,
 # with a regional group ("World") mixed in, like in my real files.
+#In the fake data below, the same thing happens with Egypt.
 parliament_seats <- tibble(
   Country = c("Argentina", "Brazil", "Canada", "Egypt, Arab Rep.", "Germany",
               "India", "Japan", "Mexico", "Sweden", "United States", "World"),
@@ -307,12 +332,14 @@ merged_by_code
 # And my check from 2a confirms it:
 check_table(merged_by_code, id_column = "iso3", expected_rows = 10)
 
+#I have also attached the UN nation member states excel into the GITHub for reference.
+
 ```
 
 ### Fidelity 2c
 
 ```{r}
-#this sectiond deals with checking errors, missing values and exploring the data in general
+#this section deals with checking errors, missing values and exploring the data in general
 
 library(ggplot2)
 library(tidyr)
@@ -375,7 +402,7 @@ psych_plus_IAT_noKNN <- readRDS(
 ```{r}
 #changing all the files name
 
-#my older folder was quite disorgnized. all the names were hard to idenitty what data it had. and it had similar names such KNN, KNN Final or KNN no errors 
+#my older folder was quite disorgnized. all the names were hard to identitfy what data it had. and it had similar names such "KNN", "KNN Final" or "KNN no errors" 
 #whithout any further information
 
 # AFTER
@@ -386,3 +413,9 @@ list.files(main_path, pattern = "\\.(R|qmd)$", recursive = TRUE)
 #finally I have a GITHUB that I plan to continue using for this project and storing all the information in it. 
 
 ```
+
+Ending Note:
+
+Overall, these changes have significantly improved my efficiency in building this project. My code is now much cleaner and easier to understand. I wrote my steps as functions instead of copying them, I read my files with map() instead of one line per file, and I split my long script into smaller files that each do one job. These changes also made my work more accurate. I also have new check stops that will allow me to recognize my errors beforehand. Due to limited time I have not been able to apply all of these changes to every script yet. My next steps are to use build_index() for my outcome indices, add check_table() after every merge, and finish the README. I also plan to use these practices in all of my projects from now on. Thank you!
+
+----------------------------------------------------------------------------------------------------------
