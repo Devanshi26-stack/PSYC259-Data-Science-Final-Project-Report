@@ -207,7 +207,7 @@ all.equal(working_women_before_scores$Working_Women, working_women_after$Working
 source(file.path(main_path, "demo_scripts", "01_political_leadership.R"))
 source(file.path(main_path, "demo_scripts", "02_working_women.R"))
 
-# Do the split scripts give the same scores as before? I expect TRUE.
+# Do they the give the same scores as before? I expect "TRUE".
 all.equal(working_women_after$Working_Women, working_women_scores$Working_Women)
 #it worked!
 
@@ -418,4 +418,4 @@ Ending Note:
 
 Overall, these changes have significantly improved my efficiency in building this project. My code is now much cleaner and easier to understand. I wrote my steps as functions instead of copying them, I read my files with map() instead of one line per file, and I split my long script into smaller files that each do one job. These changes also made my work more accurate. I also have new check stops that will allow me to recognize my errors beforehand. Due to limited time I have not been able to apply all of these changes to every script yet. My next steps are to use build_index() for my outcome indices, add check_table() after every merge, and finish the README. I also plan to use these practices in all of my projects from now on. Thank you!
 
-----------------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------
