@@ -3,7 +3,7 @@ This is part of my second-year project. It examines whether psychological attitu
 
 For this final project, I improved my code in three areas:
 
--Efficiency: I replaced copied code with functions, read files with `map()`, and split one long script into smaller files.
+- Efficiency: I replaced copied code with functions, read files with `map()`, and split one long script into smaller files.
 - Fidelity: I added checks that stop the code when something goes wrong, and I join datasets by country codes instead of country names.
 - Reproducibility: I use relative paths with `here()`, numbered scripts, and also create codebooks
 
