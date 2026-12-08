@@ -7,7 +7,7 @@ For this final project, I improved my code in three areas:
 - Fidelity: I added checks that stop the code when something goes wrong, and I join datasets by country codes instead of country names.
 - Reproducibility: I use relative paths with `here()`, numbered scripts, and also create codebooks
 
-The following packages will be required to usilize this data: 
+The following packages will be required to utilize this data: 
 install.packages(c("here", "dplyr", "purrr", "tibble", "readxl", "writexl", "countrycode", "ggplot2", "tidyr", "knitr", "rmarkdown")) 
 
 Thanks! 
